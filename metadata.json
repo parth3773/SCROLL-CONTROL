@@ -1,0 +1,6 @@
+{
+  "name": "Scroll Control",
+  "description": "Free digital wellbeing, social media scroll tracker, daily content limits, app locker, and focus mode app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

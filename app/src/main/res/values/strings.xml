@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Scroll Control</string>
+    <string name="accessibility_service_label">Scroll Control Monitor</string>
+    <string name="accessibility_service_description">Detects active social media feeds (Reels, Shorts, Stories, Posts) and enforces your self-configured daily limits, app locks, and focus schedules strictly on-device. No data ever leaves your phone.</string>
+    <string name="notification_channel_monitoring">Wellbeing Protection</string>
+    <string name="notification_channel_alerts">Limit &amp; Focus Alerts</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_tracker">Tracker</string>
+    <string name="nav_locker">App Locker</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_settings">Settings</string>
+</resources>
