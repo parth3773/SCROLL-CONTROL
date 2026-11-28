@@ -34,6 +34,7 @@ data class UserPreferences(
     val dailyScreenGoalMinutes: Int = 180,
     val dailyFocusGoalMinutes: Int = 60,
     val dailyStepGoal: Int = 8000,
+    val dailyReelsShortsTarget: Int = 100,
     val floatingCounterEnabled: Boolean = true,
     val monitoringServiceEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
@@ -49,6 +50,7 @@ class PreferencesManager(private val context: Context) {
         val DAILY_SCREEN_GOAL_MIN = intPreferencesKey("daily_screen_goal_min")
         val DAILY_FOCUS_GOAL_MIN = intPreferencesKey("daily_focus_goal_min")
         val DAILY_STEP_GOAL = intPreferencesKey("daily_step_goal")
+        val DAILY_REELS_SHORTS_TARGET = intPreferencesKey("daily_reels_shorts_target")
         val FLOATING_COUNTER_ENABLED = booleanPreferencesKey("floating_counter_enabled")
         val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -82,6 +84,7 @@ class PreferencesManager(private val context: Context) {
             dailyScreenGoalMinutes = prefs[Keys.DAILY_SCREEN_GOAL_MIN] ?: 180,
             dailyFocusGoalMinutes = prefs[Keys.DAILY_FOCUS_GOAL_MIN] ?: 60,
             dailyStepGoal = prefs[Keys.DAILY_STEP_GOAL] ?: 8000,
+            dailyReelsShortsTarget = prefs[Keys.DAILY_REELS_SHORTS_TARGET] ?: 100,
             floatingCounterEnabled = prefs[Keys.FLOATING_COUNTER_ENABLED] ?: true,
             monitoringServiceEnabled = prefs[Keys.MONITORING_ENABLED] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
@@ -115,6 +118,10 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setDailyStepGoal(steps: Int) {
         context.dataStore.edit { it[Keys.DAILY_STEP_GOAL] = steps.coerceIn(1000, 30000) }
+    }
+
+    suspend fun setDailyReelsShortsTarget(target: Int) {
+        context.dataStore.edit { it[Keys.DAILY_REELS_SHORTS_TARGET] = target.coerceIn(10, 500) }
     }
 
     suspend fun setFloatingCounterEnabled(enabled: Boolean) {

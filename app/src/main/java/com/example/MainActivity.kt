@@ -217,7 +217,8 @@ fun ScrollControlRoot(viewModel: MainViewModel) {
                                 onOpenFocusMode = { navController.navigate(AppRoutes.FOCUS_MODE) },
                                 onOpenTracker = { navigateToTopLevel(AppRoutes.TRACKER) },
                                 onOpenAppLocker = { navigateToTopLevel(AppRoutes.APP_LOCKER) },
-                                onOpenDeviceHealth = { navController.navigate(AppRoutes.DEVICE_HEALTH) }
+                                onOpenDeviceHealth = { navController.navigate(AppRoutes.DEVICE_HEALTH) },
+                                onUpdateReelsShortsTarget = viewModel::setDailyReelsShortsTarget
                             )
                         }
                         composable(AppRoutes.TRACKER) {
@@ -256,6 +257,7 @@ fun ScrollControlRoot(viewModel: MainViewModel) {
                                 onSetDailyScreenGoal = viewModel::setDailyScreenGoal,
                                 onSetDailyFocusGoal = viewModel::setDailyFocusGoal,
                                 onSetDailyStepGoal = viewModel::setDailyStepGoal,
+                                onSetReelsShortsTarget = viewModel::setDailyReelsShortsTarget,
                                 onSetFloatingCounterEnabled = viewModel::setFloatingCounterEnabled,
                                 onSetMonitoringEnabled = viewModel::setMonitoringEnabled,
                                 onSetProtectionPin = viewModel::setProtectionPin,

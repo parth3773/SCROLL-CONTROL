@@ -307,4 +307,39 @@ class ScrollControlEngineTest {
         assertEquals(5, status.grantedCount)
         assertTrue(status.corePermissionsReady)
     }
+
+    @Test
+    fun `brain mood evaluator stays happy under target 100 and turns sad at 100+`() {
+        val fresh = com.example.domain.model.BrainMoodEvaluator.evaluate(
+            instagramReels = 10,
+            youtubeShorts = 15,
+            targetCount = 100
+        )
+        assertEquals(25, fresh.watchedCount)
+        assertEquals(com.example.domain.model.BrainConditionState.THRIVING, fresh.state)
+
+        val almostAtLimit = com.example.domain.model.BrainMoodEvaluator.evaluate(
+            instagramReels = 50,
+            youtubeShorts = 49,
+            targetCount = 100
+        )
+        assertEquals(99, almostAtLimit.watchedCount)
+        assertEquals(com.example.domain.model.BrainConditionState.HAPPY, almostAtLimit.state)
+
+        val limitHit = com.example.domain.model.BrainMoodEvaluator.evaluate(
+            instagramReels = 60,
+            youtubeShorts = 40,
+            targetCount = 100
+        )
+        assertEquals(100, limitHit.watchedCount)
+        assertEquals(com.example.domain.model.BrainConditionState.SAD, limitHit.state)
+
+        val fried = com.example.domain.model.BrainMoodEvaluator.evaluate(
+            instagramReels = 80,
+            youtubeShorts = 55,
+            targetCount = 100
+        )
+        assertEquals(135, fried.watchedCount)
+        assertEquals(com.example.domain.model.BrainConditionState.OVERLOADED, fried.state)
+    }
 }

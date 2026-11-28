@@ -224,6 +224,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setDailyReelsShortsTarget(target: Int) {
+        viewModelScope.launch {
+            repository.preferences.setDailyReelsShortsTarget(target)
+            com.example.widget.ScrollBrainWidgetProvider.requestUpdate(app)
+        }
+    }
+
     fun setFloatingCounterEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.preferences.setFloatingCounterEnabled(enabled)

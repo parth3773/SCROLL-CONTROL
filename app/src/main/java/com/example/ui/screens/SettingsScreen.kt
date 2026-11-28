@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import android.widget.Toast
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DirectionsWalk
@@ -57,6 +59,7 @@ import com.example.system.PermissionHelper
 import com.example.ui.components.PinEntryDialog
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.widget.ScrollBrainWidgetProvider
 import kotlin.math.roundToInt
 
 @Composable
@@ -68,6 +71,7 @@ fun SettingsScreen(
     onSetDailyScreenGoal: (Int) -> Unit,
     onSetDailyFocusGoal: (Int) -> Unit,
     onSetDailyStepGoal: (Int) -> Unit,
+    onSetReelsShortsTarget: (Int) -> Unit,
     onSetFloatingCounterEnabled: (Boolean) -> Unit,
     onSetMonitoringEnabled: (Boolean) -> Unit,
     onSetProtectionPin: (String) -> Unit,
@@ -234,6 +238,27 @@ fun SettingsScreen(
                             },
                             enabled = !settingsProtected,
                             valueRange = 2000f..20000f
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Reels & Shorts Brain Target", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${preferences.dailyReelsShortsTarget} items",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = EmeraldPrimary
+                            )
+                        }
+                        Slider(
+                            value = preferences.dailyReelsShortsTarget.toFloat(),
+                            onValueChange = {
+                                if (!settingsProtected) onSetReelsShortsTarget(it.roundToInt())
+                            },
+                            enabled = !settingsProtected,
+                            valueRange = 10f..300f
                         )
                     }
                 }
@@ -420,6 +445,42 @@ fun SettingsScreen(
                                         } else {
                                             "Recommended on Xiaomi, Samsung, Oppo & Vivo"
                                         },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val pinned = ScrollBrainWidgetProvider.requestPinWidget(context)
+                                    if (!pinned) {
+                                        Toast.makeText(
+                                            context,
+                                            "Long-press Home Screen → Widgets → Scroll Control to add Brain Buddy.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                                .padding(12.dp)
+                                .testTag("settings_pin_widget_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.AddToHomeScreen, contentDescription = null, tint = EmeraldPrimary)
+                                Column {
+                                    Text("Add Brain Buddy Home Widget", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Pin live Reels/Shorts 0/${preferences.dailyReelsShortsTarget} cartoon brain widget",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

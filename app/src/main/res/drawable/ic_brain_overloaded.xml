@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+
+    <!-- Red Overload Aura -->
+    <path
+        android:fillColor="#30EF4444"
+        android:pathData="M50,6 A44,44 0 1,1 49.9,6 Z" />
+
+    <!-- Exhausted Steam / Sparks -->
+    <path
+        android:strokeColor="#FBBF24"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M21,23 L17,15 M26,20 L25,13 M79,23 L83,15 M74,20 L75,13" />
+
+    <!-- Overheated Crimson-Pink Brain -->
+    <path
+        android:fillColor="#F47286"
+        android:strokeColor="#B91C1C"
+        android:strokeWidth="2.4"
+        android:strokeLineJoin="round"
+        android:pathData="M50,25 C42,20 29,23 26,33 C17,35 14,46 19,55 C16,64 22,75 33,76 C38,81 46,81 50,77 C54,81 62,81 67,76 C78,75 84,64 81,55 C86,46 83,35 74,33 C71,23 58,20 50,25 Z" />
+
+    <!-- Sweat Drop -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M74,39 C71,44 71,48 74,48 C77,48 77,44 74,39 Z" />
+
+    <!-- Brain Folds -->
+    <path
+        android:strokeColor="#B91C1C"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M50,26 L50,40 M34,31 C30,35 30,39 35,42 M66,31 C70,35 70,39 65,42" />
+
+    <!-- Dizzy X Eyes -->
+    <path
+        android:strokeColor="#450A0A"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M33,46 L41,54 M41,46 L33,54 M59,46 L67,54 M67,46 L59,54" />
+
+    <!-- Wavy Exhausted Frown -->
+    <path
+        android:strokeColor="#450A0A"
+        android:strokeWidth="2.7"
+        android:strokeLineCap="round"
+        android:pathData="M39,65 Q44,60 50,64 Q56,68 61,62" />
+</vector>

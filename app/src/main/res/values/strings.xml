@@ -11,4 +11,6 @@
     <string name="nav_locker">App Locker</string>
     <string name="nav_reports">Reports</string>
     <string name="nav_settings">Settings</string>
+    <string name="widget_brain_name">Brain Buddy • Reels &amp; Shorts</string>
+    <string name="widget_brain_description">Shows today\'s Reels &amp; YouTube Shorts count vs your target with a live cartoon brain mood.</string>
 </resources>

@@ -94,6 +94,19 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.ScrollBrainWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_brain_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_REFRESH_BRAIN_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/scroll_brain_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

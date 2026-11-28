@@ -51,7 +51,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,10 +68,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.ActiveFocusState
+import com.example.domain.model.BrainMoodEvaluator
 import com.example.domain.model.CategoryTrackerRow
 import com.example.domain.model.DashboardSummary
 import com.example.domain.model.PermissionStatus
 import com.example.system.TimeUtils
+import com.example.ui.components.BrainBuddyCard
+import com.example.ui.components.BrainTargetDialog
 import com.example.ui.components.CategoryBreakdownDonutChart
 import com.example.ui.components.DailyGoalProgressRing
 import com.example.ui.components.PermissionHealthBanner
@@ -94,8 +99,20 @@ fun HomeDashboardScreen(
     onOpenFocusMode: () -> Unit,
     onOpenTracker: () -> Unit,
     onOpenAppLocker: () -> Unit,
-    onOpenDeviceHealth: () -> Unit
+    onOpenDeviceHealth: () -> Unit,
+    onUpdateReelsShortsTarget: (Int) -> Unit
 ) {
+    var showBrainTargetDialog by remember { mutableStateOf(false) }
+    val brainSnapshot = remember(summary) {
+        BrainMoodEvaluator.evaluate(
+            instagramReels = summary.instagramReelsToday,
+            youtubeShorts = summary.youtubeShortsToday,
+            facebookReels = summary.facebookReelsToday,
+            spotlightCount = summary.spotlightToday,
+            targetCount = summary.dailyReelsShortsTarget
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -153,6 +170,14 @@ fun HomeDashboardScreen(
                 PermissionHealthBanner(
                     status = permissionStatus,
                     onSetupClick = onOpenPermissions
+                )
+            }
+
+            // BrainPal-style Cartoon Brain Buddy & Reels/Shorts 0/100 Target Card
+            item {
+                BrainBuddyCard(
+                    snapshot = brainSnapshot,
+                    onEditTargetClick = { showBrainTargetDialog = true }
                 )
             }
 
@@ -450,6 +475,17 @@ fun HomeDashboardScreen(
 
             item { Spacer(Modifier.height(12.dp)) }
         }
+    }
+
+    if (showBrainTargetDialog) {
+        BrainTargetDialog(
+            currentTarget = summary.dailyReelsShortsTarget,
+            onDismiss = { showBrainTargetDialog = false },
+            onSave = { newTarget ->
+                onUpdateReelsShortsTarget(newTarget)
+                showBrainTargetDialog = false
+            }
+        )
     }
 }
 

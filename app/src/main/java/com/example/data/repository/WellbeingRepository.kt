@@ -187,6 +187,9 @@ class WellbeingRepository(
             addSeconds = addSeconds,
             addSessions = addSessions
         )
+        if (addDetected > 0 || addEstimated > 0) {
+            com.example.widget.ScrollBrainWidgetProvider.requestUpdate(context)
+        }
     }
 
     suspend fun recordAppForegroundSession(
@@ -429,6 +432,12 @@ class WellbeingRepository(
                 .roundToInt().coerceIn(0, 10)
             val score = (80 - screenPenalty + focusBonus + stepBonus).coerceIn(10, 100)
 
+            val catByType = categories.associateBy { it.category }
+            val igReelsToday = catByType[ContentCategory.INSTAGRAM_REELS]?.totalCount ?: 0
+            val ytShortsToday = catByType[ContentCategory.YOUTUBE_SHORTS]?.totalCount ?: 0
+            val fbReelsToday = catByType[ContentCategory.FACEBOOK_REELS]?.totalCount ?: 0
+            val spotlightToday = catByType[ContentCategory.SNAPCHAT_SPOTLIGHT]?.totalCount ?: 0
+
             DashboardSummary(
                 totalScreenTimeMillis = totalScreenTimeMs,
                 totalReelsWatched = totalReels,
@@ -437,6 +446,11 @@ class WellbeingRepository(
                 totalVideosWatched = totalVideos,
                 dailyGoalMinutes = prefs.dailyScreenGoalMinutes,
                 remainingAllowedMinutes = remainingMins,
+                dailyReelsShortsTarget = prefs.dailyReelsShortsTarget,
+                instagramReelsToday = igReelsToday,
+                youtubeShortsToday = ytShortsToday,
+                facebookReelsToday = fbReelsToday,
+                spotlightToday = spotlightToday,
                 lockedAppsCount = lockedNames.size,
                 lockedAppNames = lockedNames,
                 timeWastedMillis = wastedMs,
