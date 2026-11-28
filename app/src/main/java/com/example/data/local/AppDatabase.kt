@@ -10,17 +10,21 @@ import androidx.room.RoomDatabase
         CategoryUsageEntity::class,
         CategoryLimitEntity::class,
         AppDailyUsageEntity::class,
+        DailyDeviceStatsEntity::class,
+        PhoneTimelineEventEntity::class,
         AppLockRuleEntity::class,
         FocusModeConfigEntity::class,
         FocusSessionRecordEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryUsageDao(): CategoryUsageDao
     abstract fun categoryLimitDao(): CategoryLimitDao
     abstract fun appDailyUsageDao(): AppDailyUsageDao
+    abstract fun dailyDeviceStatsDao(): DailyDeviceStatsDao
+    abstract fun phoneTimelineDao(): PhoneTimelineDao
     abstract fun appLockRuleDao(): AppLockRuleDao
     abstract fun focusModeDao(): FocusModeDao
 
@@ -34,7 +38,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "scroll_control_ai.db"
-                ).build().also { INSTANCE = it }
+                ).fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

@@ -33,6 +33,8 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dailyScreenGoalMinutes: Int = 180,
     val dailyFocusGoalMinutes: Int = 60,
+    val dailyStepGoal: Int = 8000,
+    val floatingCounterEnabled: Boolean = true,
     val monitoringServiceEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val hasProtectionPin: Boolean = false,
@@ -46,11 +48,16 @@ class PreferencesManager(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DAILY_SCREEN_GOAL_MIN = intPreferencesKey("daily_screen_goal_min")
         val DAILY_FOCUS_GOAL_MIN = intPreferencesKey("daily_focus_goal_min")
+        val DAILY_STEP_GOAL = intPreferencesKey("daily_step_goal")
+        val FLOATING_COUNTER_ENABLED = booleanPreferencesKey("floating_counter_enabled")
         val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val PIN_SALT = stringPreferencesKey("pin_salt")
         val STRICT_PROTECTION = booleanPreferencesKey("strict_protection")
+
+        val STEP_SENSOR_LAST_VALUE = longPreferencesKey("step_sensor_last_value")
+        val STEP_SENSOR_DATE = stringPreferencesKey("step_sensor_date")
 
         val FOCUS_ACTIVE = booleanPreferencesKey("focus_active")
         val FOCUS_MODE_ID = stringPreferencesKey("focus_mode_id")
@@ -74,6 +81,8 @@ class PreferencesManager(private val context: Context) {
             themeMode = themeMode,
             dailyScreenGoalMinutes = prefs[Keys.DAILY_SCREEN_GOAL_MIN] ?: 180,
             dailyFocusGoalMinutes = prefs[Keys.DAILY_FOCUS_GOAL_MIN] ?: 60,
+            dailyStepGoal = prefs[Keys.DAILY_STEP_GOAL] ?: 8000,
+            floatingCounterEnabled = prefs[Keys.FLOATING_COUNTER_ENABLED] ?: true,
             monitoringServiceEnabled = prefs[Keys.MONITORING_ENABLED] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             hasProtectionPin = !prefs[Keys.PIN_HASH].isNullOrEmpty(),
@@ -104,6 +113,14 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { it[Keys.DAILY_FOCUS_GOAL_MIN] = minutes.coerceIn(10, 480) }
     }
 
+    suspend fun setDailyStepGoal(steps: Int) {
+        context.dataStore.edit { it[Keys.DAILY_STEP_GOAL] = steps.coerceIn(1000, 30000) }
+    }
+
+    suspend fun setFloatingCounterEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FLOATING_COUNTER_ENABLED] = enabled }
+    }
+
     suspend fun setMonitoringServiceEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.MONITORING_ENABLED] = enabled }
     }
@@ -114,6 +131,27 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setStrictProtectionEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.STRICT_PROTECTION] = enabled }
+    }
+
+    /**
+     * Computes incremental step delta from Android's hardware TYPE_STEP_COUNTER
+     * (which resets to 0 on reboot and increments monotonically while booted).
+     */
+    suspend fun computeStepDeltaAndSave(todayKey: String, sensorTotalSteps: Long): Int {
+        var delta = 0
+        context.dataStore.edit { prefs ->
+            val prevDate = prefs[Keys.STEP_SENSOR_DATE]
+            val prevVal = prefs[Keys.STEP_SENSOR_LAST_VALUE] ?: -1L
+            if (prevVal < 0L || prevDate != todayKey || sensorTotalSteps < prevVal) {
+                // First reading today or reboot occurred: baseline at current sensor value
+                delta = 0
+            } else {
+                delta = (sensorTotalSteps - prevVal).toInt().coerceIn(0, 10_000)
+            }
+            prefs[Keys.STEP_SENSOR_LAST_VALUE] = sensorTotalSteps
+            prefs[Keys.STEP_SENSOR_DATE] = todayKey
+        }
+        return delta
     }
 
     suspend fun setProtectionPin(pin: String) {

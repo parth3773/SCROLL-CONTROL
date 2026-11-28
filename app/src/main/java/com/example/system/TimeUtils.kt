@@ -82,4 +82,23 @@ object TimeUtils {
         val seconds = totalSeconds % 60
         return String.format("%02d:%02d:%02d", hours, minutes, seconds)
     }
+
+    fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe >= 1_073_741_824L -> String.format("%.2f GB", safe / 1_073_741_824.0)
+            safe >= 1_048_576L -> String.format("%.1f MB", safe / 1_048_576.0)
+            safe >= 1_024L -> "${safe / 1_024L} KB"
+            else -> "$safe B"
+        }
+    }
+
+    fun formatClockTime(epochMillis: Long): String {
+        if (epochMillis <= 0L) return "--:--"
+        return runCatching {
+            val instant = java.time.Instant.ofEpochMilli(epochMillis)
+            val ldt = LocalDateTime.ofInstant(instant, ZoneId.systemDefault())
+            ldt.format(DateTimeFormatter.ofPattern("hh:mm a"))
+        }.getOrDefault("--:--")
+    }
 }

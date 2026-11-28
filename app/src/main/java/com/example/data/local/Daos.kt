@@ -94,6 +94,36 @@ interface AppDailyUsageDao {
 }
 
 @Dao
+interface DailyDeviceStatsDao {
+    @Query("SELECT * FROM daily_device_stats WHERE dateKey = :dateKey LIMIT 1")
+    fun observeByDate(dateKey: String): Flow<DailyDeviceStatsEntity?>
+
+    @Query("SELECT * FROM daily_device_stats WHERE dateKey IN (:dateKeys) ORDER BY dateKey DESC")
+    fun observeByDates(dateKeys: List<String>): Flow<List<DailyDeviceStatsEntity>>
+
+    @Query("SELECT * FROM daily_device_stats WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getOne(dateKey: String): DailyDeviceStatsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(stats: DailyDeviceStatsEntity)
+
+    @Transaction
+    suspend fun updateStats(dateKey: String, transform: (DailyDeviceStatsEntity) -> DailyDeviceStatsEntity) {
+        val current = getOne(dateKey) ?: DailyDeviceStatsEntity(dateKey = dateKey)
+        upsert(transform(current).copy(lastUpdatedAt = System.currentTimeMillis()))
+    }
+}
+
+@Dao
+interface PhoneTimelineDao {
+    @Query("SELECT * FROM phone_timeline_events WHERE dateKey = :dateKey ORDER BY startTimeMs DESC LIMIT 100")
+    fun observeByDate(dateKey: String): Flow<List<PhoneTimelineEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: PhoneTimelineEventEntity)
+}
+
+@Dao
 interface AppLockRuleDao {
     @Query("SELECT * FROM app_lock_rules ORDER BY appName ASC")
     fun observeAll(): Flow<List<AppLockRuleEntity>>

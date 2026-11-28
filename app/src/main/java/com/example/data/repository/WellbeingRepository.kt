@@ -6,8 +6,10 @@ import com.example.data.local.AppDailyUsageEntity
 import com.example.data.local.AppLockRuleEntity
 import com.example.data.local.CategoryLimitEntity
 import com.example.data.local.CategoryUsageEntity
+import com.example.data.local.DailyDeviceStatsEntity
 import com.example.data.local.FocusModeConfigEntity
 import com.example.data.local.FocusSessionRecordEntity
+import com.example.data.local.PhoneTimelineEventEntity
 import com.example.data.local.PreferencesManager
 import com.example.data.local.UserPreferences
 import com.example.domain.model.CategoryTrackerRow
@@ -22,6 +24,7 @@ import com.example.domain.model.ReportPeriod
 import com.example.domain.model.ReportSnapshot
 import com.example.domain.model.ThemeMode
 import com.example.system.InstalledAppsProvider
+import com.example.system.NetworkUsageHelper
 import com.example.system.PermissionHelper
 import com.example.system.TimeUtils
 import com.example.system.UsageStatsHelper
@@ -29,19 +32,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 class WellbeingRepository(
     private val context: Context,
     private val database: AppDatabase,
     val preferences: PreferencesManager,
     private val usageStatsHelper: UsageStatsHelper,
+    private val networkUsageHelper: NetworkUsageHelper,
     val installedAppsProvider: InstalledAppsProvider
 ) {
     private val categoryUsageDao = database.categoryUsageDao()
     private val categoryLimitDao = database.categoryLimitDao()
     private val appDailyUsageDao = database.appDailyUsageDao()
+    private val dailyDeviceStatsDao = database.dailyDeviceStatsDao()
+    private val phoneTimelineDao = database.phoneTimelineDao()
     private val appLockRuleDao = database.appLockRuleDao()
     private val focusModeDao = database.focusModeDao()
 
@@ -49,6 +57,21 @@ class WellbeingRepository(
     val appLockRulesFlow: Flow<List<AppLockRuleEntity>> = appLockRuleDao.observeAll()
     val focusModesFlow: Flow<List<FocusModeConfigEntity>> = focusModeDao.observeModes()
     val recentFocusSessionsFlow: Flow<List<FocusSessionRecordEntity>> = focusModeDao.observeRecentSessions()
+
+    fun observeTodayDeviceStats(): Flow<DailyDeviceStatsEntity> {
+        val todayKey = TimeUtils.todayKey()
+        return dailyDeviceStatsDao.observeByDate(todayKey).map {
+            it ?: DailyDeviceStatsEntity(dateKey = todayKey)
+        }
+    }
+
+    fun observeTodayTimeline(): Flow<List<PhoneTimelineEventEntity>> {
+        return phoneTimelineDao.observeByDate(TimeUtils.todayKey())
+    }
+
+    fun observeTodayAppTelemetry(): Flow<List<AppDailyUsageEntity>> {
+        return appDailyUsageDao.observeByDate(TimeUtils.todayKey())
+    }
 
     suspend fun ensureDefaultsSeeded() = withContext(Dispatchers.IO) {
         val defaultLimits = ContentCategory.entries.map { cat ->
@@ -110,23 +133,41 @@ class WellbeingRepository(
         for (offset in 0 until daysBack) {
             val targetDate = today.minusDays(offset.toLong())
             val dateKey = TimeUtils.todayKey(targetDate)
-            val usageByPkg = usageStatsHelper.queryDailyAppUsageMillis(targetDate)
-            if (usageByPkg.isEmpty()) continue
+            val usageByPkg = usageStatsHelper.queryDailyAppUsage(targetDate)
+            val netByPkg = networkUsageHelper.queryDailyNetworkBytesByPackage(usageByPkg.keys, targetDate)
 
-            val entities = usageByPkg.map { (pkg, millis) ->
+            if (usageByPkg.isEmpty() && netByPkg.isEmpty()) continue
+
+            val allPkgs = (usageByPkg.keys + netByPkg.keys).distinct()
+            val entities = allPkgs.map { pkg ->
+                val stat = usageByPkg[pkg]
+                val net = netByPkg[pkg]
                 val existing = appDailyUsageDao.getOne(dateKey, pkg)
                 val appName = existing?.appName ?: installedAppsProvider.getAppName(pkg)
                 AppDailyUsageEntity(
                     dateKey = dateKey,
                     packageName = pkg,
                     appName = appName,
-                    usageMillis = maxOf(millis, existing?.usageMillis ?: 0L),
-                    launchCount = existing?.launchCount ?: 0,
+                    usageMillis = maxOf(stat?.usageMillis ?: 0L, existing?.usageMillis ?: 0L),
+                    launchCount = maxOf(stat?.launchCount ?: 0, existing?.launchCount ?: 0),
+                    mobileBytes = maxOf(net?.mobileBytes ?: 0L, existing?.mobileBytes ?: 0L),
+                    wifiBytes = maxOf(net?.wifiBytes ?: 0L, existing?.wifiBytes ?: 0L),
+                    batteryDrainPercent = existing?.batteryDrainPercent ?: 0f,
+                    notificationsCount = existing?.notificationsCount ?: 0,
                     isSocialOrDistracting = installedAppsProvider.isDistractingPackage(pkg),
                     lastUpdatedAt = System.currentTimeMillis()
                 )
             }
             appDailyUsageDao.upsertAll(entities)
+
+            val totalMobile = entities.sumOf { it.mobileBytes }
+            val totalWifi = entities.sumOf { it.wifiBytes }
+            dailyDeviceStatsDao.updateStats(dateKey) { current ->
+                current.copy(
+                    mobileDataBytes = maxOf(totalMobile, current.mobileDataBytes),
+                    wifiDataBytes = maxOf(totalWifi, current.wifiDataBytes)
+                )
+            }
         }
     }
 
@@ -148,12 +189,13 @@ class WellbeingRepository(
         )
     }
 
-    suspend fun recordAppForegroundTime(
+    suspend fun recordAppForegroundSession(
         packageName: String,
         appName: String,
-        addMillis: Long
+        addMillis: Long,
+        batteryDrainDeltaPercent: Float,
+        incrementLaunch: Boolean
     ) {
-        if (addMillis <= 0L) return
         val dateKey = TimeUtils.todayKey()
         val existing = appDailyUsageDao.getOne(dateKey, packageName)
         val updated = if (existing == null) {
@@ -161,18 +203,170 @@ class WellbeingRepository(
                 dateKey = dateKey,
                 packageName = packageName,
                 appName = appName,
-                usageMillis = addMillis,
-                launchCount = 1,
+                usageMillis = addMillis.coerceAtLeast(0L),
+                launchCount = if (incrementLaunch) 1 else 0,
+                batteryDrainPercent = batteryDrainDeltaPercent.coerceAtLeast(0f),
                 isSocialOrDistracting = installedAppsProvider.isDistractingPackage(packageName),
                 lastUpdatedAt = System.currentTimeMillis()
             )
         } else {
             existing.copy(
-                usageMillis = existing.usageMillis + addMillis,
+                usageMillis = existing.usageMillis + addMillis.coerceAtLeast(0L),
+                launchCount = existing.launchCount + if (incrementLaunch) 1 else 0,
+                batteryDrainPercent = existing.batteryDrainPercent + batteryDrainDeltaPercent.coerceAtLeast(0f),
                 lastUpdatedAt = System.currentTimeMillis()
             )
         }
         appDailyUsageDao.upsert(updated)
+    }
+
+    suspend fun recordTouchInteractions(delta: Int) {
+        if (delta <= 0) return
+        dailyDeviceStatsDao.updateStats(TimeUtils.todayKey()) {
+            it.copy(touchCount = it.touchCount + delta)
+        }
+    }
+
+    suspend fun recordStepsDelta(stepsDelta: Int) {
+        if (stepsDelta <= 0) return
+        dailyDeviceStatsDao.updateStats(TimeUtils.todayKey()) {
+            it.copy(stepsCount = it.stepsCount + stepsDelta)
+        }
+    }
+
+    suspend fun recordScreenTransition(
+        turnedOn: Boolean,
+        previousStateStartMs: Long,
+        nowMs: Long
+    ) {
+        val dateKey = TimeUtils.todayKey()
+        val elapsedSec = if (previousStateStartMs > 0L && nowMs > previousStateStartMs) {
+            ((nowMs - previousStateStartMs) / 1000L).coerceAtMost(12 * 3600L)
+        } else 0L
+
+        dailyDeviceStatsDao.updateStats(dateKey) { stats ->
+            if (turnedOn) {
+                stats.copy(
+                    screenOnCount = stats.screenOnCount + 1,
+                    screenOffSeconds = stats.screenOffSeconds + elapsedSec
+                )
+            } else {
+                stats.copy(
+                    screenOffCount = stats.screenOffCount + 1,
+                    screenOnSeconds = stats.screenOnSeconds + elapsedSec
+                )
+            }
+        }
+
+        if (previousStateStartMs > 0L && elapsedSec >= 5L) {
+            val label = if (turnedOn) "Screen Off Window" else "Screen On Session"
+            val detail = "${TimeUtils.formatClockTime(previousStateStartMs)} → ${TimeUtils.formatClockTime(nowMs)} (${
+                TimeUtils.formatDurationMillis(elapsedSec * 1000L)
+            })"
+            phoneTimelineDao.insert(
+                PhoneTimelineEventEntity(
+                    dateKey = dateKey,
+                    eventType = if (turnedOn) "SCREEN_OFF_PERIOD" else "SCREEN_ON_PERIOD",
+                    title = label,
+                    detail = detail,
+                    startTimeMs = previousStateStartMs,
+                    endTimeMs = nowMs
+                )
+            )
+        }
+    }
+
+    suspend fun recordPhoneUnlock(nowMs: Long) {
+        val dateKey = TimeUtils.todayKey()
+        dailyDeviceStatsDao.updateStats(dateKey) {
+            it.copy(unlockCount = it.unlockCount + 1)
+        }
+        phoneTimelineDao.insert(
+            PhoneTimelineEventEntity(
+                dateKey = dateKey,
+                eventType = "UNLOCK",
+                title = "Phone Unlocked",
+                detail = "Unlocked at ${TimeUtils.formatClockTime(nowMs)}",
+                startTimeMs = nowMs
+            )
+        )
+    }
+
+    suspend fun recordChargingConnected(nowMs: Long) {
+        val dateKey = TimeUtils.todayKey()
+        dailyDeviceStatsDao.updateStats(dateKey) {
+            it.copy(chargingCount = it.chargingCount + 1)
+        }
+        phoneTimelineDao.insert(
+            PhoneTimelineEventEntity(
+                dateKey = dateKey,
+                eventType = "CHARGING_START",
+                title = "Charging Started",
+                detail = "Plugged in at ${TimeUtils.formatClockTime(nowMs)}",
+                startTimeMs = nowMs
+            )
+        )
+    }
+
+    suspend fun recordChargingDisconnected(startedAtMs: Long, nowMs: Long) {
+        val dateKey = TimeUtils.todayKey()
+        val elapsedSec = if (startedAtMs > 0L && nowMs > startedAtMs) {
+            ((nowMs - startedAtMs) / 1000L).coerceAtMost(12 * 3600L)
+        } else 0L
+        dailyDeviceStatsDao.updateStats(dateKey) {
+            it.copy(chargingSeconds = it.chargingSeconds + elapsedSec)
+        }
+        if (elapsedSec >= 5L) {
+            phoneTimelineDao.insert(
+                PhoneTimelineEventEntity(
+                    dateKey = dateKey,
+                    eventType = "CHARGING_END",
+                    title = "Charging Session",
+                    detail = "${TimeUtils.formatClockTime(startedAtMs)} → ${TimeUtils.formatClockTime(nowMs)} (${
+                        TimeUtils.formatDurationMillis(elapsedSec * 1000L)
+                    })",
+                    startTimeMs = startedAtMs,
+                    endTimeMs = nowMs
+                )
+            )
+        }
+    }
+
+    suspend fun recordNotificationPosted(packageName: String) {
+        if (packageName == context.packageName) return
+        val dateKey = TimeUtils.todayKey()
+        dailyDeviceStatsDao.updateStats(dateKey) {
+            it.copy(notificationsCount = it.notificationsCount + 1)
+        }
+        val existing = appDailyUsageDao.getOne(dateKey, packageName)
+        val appName = existing?.appName ?: installedAppsProvider.getAppName(packageName)
+        appDailyUsageDao.upsert(
+            (existing ?: AppDailyUsageEntity(
+                dateKey = dateKey,
+                packageName = packageName,
+                appName = appName,
+                isSocialOrDistracting = installedAppsProvider.isDistractingPackage(packageName)
+            )).copy(
+                notificationsCount = (existing?.notificationsCount ?: 0) + 1,
+                lastUpdatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun recordIncomingCall(nowMs: Long) {
+        val dateKey = TimeUtils.todayKey()
+        dailyDeviceStatsDao.updateStats(dateKey) {
+            it.copy(incomingCallsCount = it.incomingCallsCount + 1)
+        }
+        phoneTimelineDao.insert(
+            PhoneTimelineEventEntity(
+                dateKey = dateKey,
+                eventType = "CALL",
+                title = "Incoming Call",
+                detail = "Received at ${TimeUtils.formatClockTime(nowMs)}",
+                startTimeMs = nowMs
+            )
+        )
     }
 
     fun observeTodayCategoryRows(): Flow<List<CategoryTrackerRow>> {
@@ -187,13 +381,18 @@ class WellbeingRepository(
 
     fun observeDashboardSummary(): Flow<DashboardSummary> {
         val todayKey = TimeUtils.todayKey()
-        return combine(
+        val baseFlow = combine(
             observeTodayCategoryRows(),
             appDailyUsageDao.observeByDate(todayKey),
             appLockRuleDao.observeAll(),
             focusModeDao.observeSessionsByDate(todayKey),
             preferences.preferencesFlow
         ) { categories, appUsages, lockRules, focusSessions, prefs ->
+            Tuple5(categories, appUsages, lockRules, focusSessions, prefs)
+        }
+
+        return combine(baseFlow, observeTodayDeviceStats()) { tuple, deviceStats ->
+            val (categories, appUsages, lockRules, focusSessions, prefs) = tuple
             val totalScreenTimeMs = appUsages.sumOf { it.usageMillis }
             val totalReels = categories.filter { it.category.contentKind == ContentKind.REELS }.sumOf { it.totalCount }
             val totalPosts = categories.filter { it.category.contentKind == ContentKind.POSTS }.sumOf { it.totalCount }
@@ -221,6 +420,15 @@ class WellbeingRepository(
             val remainingMins = (prefs.dailyScreenGoalMinutes - usedMinutes).coerceAtLeast(0)
             val focusMinutesToday = (focusSessions.sumOf { it.completedSeconds } / 60L).toInt()
 
+            // Dynamic Wellbeing Score (0-100): rewards staying under goal, focus minutes, and steps
+            val screenPenalty = ((usedMinutes.toFloat() / prefs.dailyScreenGoalMinutes.coerceAtLeast(1)) * 35f)
+                .roundToInt().coerceIn(0, 45)
+            val focusBonus = ((focusMinutesToday.toFloat() / prefs.dailyFocusGoalMinutes.coerceAtLeast(1)) * 15f)
+                .roundToInt().coerceIn(0, 15)
+            val stepBonus = ((deviceStats.stepsCount.toFloat() / prefs.dailyStepGoal.coerceAtLeast(1)) * 10f)
+                .roundToInt().coerceIn(0, 10)
+            val score = (80 - screenPenalty + focusBonus + stepBonus).coerceIn(10, 100)
+
             DashboardSummary(
                 totalScreenTimeMillis = totalScreenTimeMs,
                 totalReelsWatched = totalReels,
@@ -233,7 +441,16 @@ class WellbeingRepository(
                 lockedAppNames = lockedNames,
                 timeWastedMillis = wastedMs,
                 focusMinutesToday = focusMinutesToday,
-                dailyFocusGoalMinutes = prefs.dailyFocusGoalMinutes
+                dailyFocusGoalMinutes = prefs.dailyFocusGoalMinutes,
+                stepsToday = deviceStats.stepsCount,
+                dailyStepGoal = prefs.dailyStepGoal,
+                unlockCountToday = deviceStats.unlockCount,
+                chargingCountToday = deviceStats.chargingCount,
+                notificationsToday = deviceStats.notificationsCount,
+                callsToday = deviceStats.incomingCallsCount,
+                touchCountToday = deviceStats.touchCount,
+                totalDataBytesToday = deviceStats.mobileDataBytes + deviceStats.wifiDataBytes,
+                wellbeingScore = score
             )
         }
     }
@@ -266,13 +483,17 @@ class WellbeingRepository(
                     packageName = pkg,
                     appName = entries.firstOrNull()?.appName ?: pkg,
                     totalMillis = entries.sumOf { it.usageMillis },
+                    launchCount = entries.sumOf { it.launchCount },
+                    mobileBytes = entries.sumOf { it.mobileBytes },
+                    wifiBytes = entries.sumOf { it.wifiBytes },
+                    batteryDrainPercent = entries.sumOf { it.batteryDrainPercent.toDouble() }.toFloat(),
+                    notificationsCount = entries.sumOf { it.notificationsCount },
                     isDistracting = entries.any { it.isSocialOrDistracting }
                 )
             }.sortedByDescending { it.totalMillis }
 
             val topApp = groupedApps.firstOrNull()
 
-            // Aggregate categories across the period
             val catUsageAggregated = periodCats.groupBy { it.categoryName }.map { (catName, entries) ->
                 CategoryUsageEntity(
                     dateKey = period.name,
@@ -303,7 +524,6 @@ class WellbeingRepository(
                 )
             }
 
-            // Honest daily improvement percentage: positive = less distracting screen time today vs yesterday
             val todayDistracting = allApps
                 .filter { it.dateKey == TimeUtils.todayKey(today) && it.isSocialOrDistracting }
                 .sumOf { it.usageMillis }
@@ -436,4 +656,12 @@ class WellbeingRepository(
             )
         }
     }
+
+    private data class Tuple5<A, B, C, D, E>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+        val fifth: E
+    )
 }

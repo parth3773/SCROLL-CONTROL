@@ -143,7 +143,7 @@ fun PermissionHealthBanner(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${status.grantedCount}/5 permissions ready. Tap to complete setup.",
+                    text = "${status.grantedCount}/${status.totalCount} permissions ready. Tap to complete setup.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

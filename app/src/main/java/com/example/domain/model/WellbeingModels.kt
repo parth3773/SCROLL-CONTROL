@@ -61,7 +61,16 @@ data class DashboardSummary(
     val lockedAppNames: List<String> = emptyList(),
     val timeWastedMillis: Long = 0L,
     val focusMinutesToday: Int = 0,
-    val dailyFocusGoalMinutes: Int = 60
+    val dailyFocusGoalMinutes: Int = 60,
+    val stepsToday: Int = 0,
+    val dailyStepGoal: Int = 8000,
+    val unlockCountToday: Int = 0,
+    val chargingCountToday: Int = 0,
+    val notificationsToday: Int = 0,
+    val callsToday: Int = 0,
+    val touchCountToday: Int = 0,
+    val totalDataBytesToday: Long = 0L,
+    val wellbeingScore: Int = 100
 ) {
     val goalProgressFraction: Float
         get() {
@@ -74,8 +83,15 @@ data class ReportAppRow(
     val packageName: String,
     val appName: String,
     val totalMillis: Long,
+    val launchCount: Int = 0,
+    val mobileBytes: Long = 0L,
+    val wifiBytes: Long = 0L,
+    val batteryDrainPercent: Float = 0f,
+    val notificationsCount: Int = 0,
     val isDistracting: Boolean
-)
+) {
+    val totalDataBytes: Long get() = mobileBytes + wifiBytes
+}
 
 data class DailyChartPoint(
     val dateKey: String,
@@ -102,7 +118,10 @@ data class PermissionStatus(
     val accessibilityGranted: Boolean = false,
     val overlayGranted: Boolean = false,
     val notificationsGranted: Boolean = false,
-    val batteryOptimizationIgnored: Boolean = false
+    val batteryOptimizationIgnored: Boolean = false,
+    val notificationListenerGranted: Boolean = false,
+    val activityRecognitionGranted: Boolean = false,
+    val phoneStateGranted: Boolean = false
 ) {
     val corePermissionsReady: Boolean get() = usageAccessGranted && accessibilityGranted
     val grantedCount: Int
@@ -111,9 +130,20 @@ data class PermissionStatus(
             accessibilityGranted,
             overlayGranted,
             notificationsGranted,
-            batteryOptimizationIgnored
+            batteryOptimizationIgnored,
+            notificationListenerGranted,
+            activityRecognitionGranted,
+            phoneStateGranted
         ).count { it }
+
+    val totalCount: Int get() = 8
 }
+
+data class BatteryLiveState(
+    val levelPercent: Int = 0,
+    val isCharging: Boolean = false,
+    val temperatureCelsius: Float = 0f
+)
 
 sealed class BlockReason {
     data class CategoryLimitReached(

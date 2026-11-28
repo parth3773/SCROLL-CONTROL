@@ -8,6 +8,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.PreferencesManager
 import com.example.data.repository.WellbeingRepository
 import com.example.system.InstalledAppsProvider
+import com.example.system.NetworkUsageHelper
 import com.example.system.UsageStatsHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ class ScrollControlApp : Application() {
             database = database,
             preferences = preferencesManager,
             usageStatsHelper = UsageStatsHelper(this),
+            networkUsageHelper = NetworkUsageHelper(this),
             installedAppsProvider = InstalledAppsProvider(this)
         )
         createNotificationChannels()
@@ -50,7 +52,7 @@ class ScrollControlApp : Application() {
             getString(R.string.notification_channel_monitoring),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps focus timers and daily app limit enforcement active locally."
+            description = "Keeps focus timers, step tracking, and daily app limit enforcement active locally."
             setShowBadge(false)
         }
         val alertsChannel = NotificationChannel(

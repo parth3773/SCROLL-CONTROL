@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhonelinkLock
@@ -66,11 +67,14 @@ fun SettingsScreen(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetDailyScreenGoal: (Int) -> Unit,
     onSetDailyFocusGoal: (Int) -> Unit,
+    onSetDailyStepGoal: (Int) -> Unit,
+    onSetFloatingCounterEnabled: (Boolean) -> Unit,
     onSetMonitoringEnabled: (Boolean) -> Unit,
     onSetProtectionPin: (String) -> Unit,
     onClearProtectionPin: () -> Unit,
     onUnlockWithPin: (String, (Boolean) -> Unit) -> Unit,
-    onOpenPermissions: () -> Unit
+    onOpenPermissions: () -> Unit,
+    onOpenDeviceHealth: () -> Unit
 ) {
     val context = LocalContext.current
     var showCreatePinDialog by remember { mutableStateOf(false) }
@@ -210,6 +214,27 @@ fun SettingsScreen(
                             enabled = !settingsProtected,
                             valueRange = 15f..240f
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Daily Step Goal", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "${preferences.dailyStepGoal} steps",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = EmeraldPrimary
+                            )
+                        }
+                        Slider(
+                            value = preferences.dailyStepGoal.toFloat(),
+                            onValueChange = {
+                                if (!settingsProtected) onSetDailyStepGoal(it.roundToInt())
+                            },
+                            enabled = !settingsProtected,
+                            valueRange = 2000f..20000f
+                        )
                     }
                 }
             }
@@ -232,9 +257,31 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Text("Live Floating Side Counter", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = "Show live Reels/Shorts/Posts counter on screen edge",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.floatingCounterEnabled,
+                                onCheckedChange = {
+                                    if (!settingsProtected) onSetFloatingCounterEnabled(it)
+                                },
+                                enabled = !settingsProtected
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("Background Protection Service", style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    text = "Keeps focus timers and daily UsageStats syncing active",
+                                    text = "Tracks steps, battery cycles, unlocks, and UsageStats",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -315,7 +362,32 @@ fun SettingsScreen(
                                 Column {
                                     Text("Permissions Onboarding", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = "${permissionStatus.grantedCount}/5 granted",
+                                        text = "${permissionStatus.grantedCount}/${permissionStatus.totalCount} granted",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenDeviceHealth() }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.DirectionsWalk, contentDescription = null, tint = EmeraldPrimary)
+                                Column {
+                                    Text("Device & Health Insights", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Steps, battery cycles, data usage & screen On/Off log",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -328,9 +400,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    runCatching {
-                                        context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent())
-                                    }
+                                    PermissionHelper.openBatteryOptimizationDialog(context)
                                 }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,

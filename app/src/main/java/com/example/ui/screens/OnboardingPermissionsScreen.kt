@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -24,15 +25,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsPaused
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,10 +65,57 @@ fun OnboardingPermissionsScreen(
     onComplete: () -> Unit
 ) {
     val context = LocalContext.current
+
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) {
-        onRefresh()
+    ) { onRefresh() }
+
+    val activityRecognitionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { onRefresh() }
+
+    val phoneStateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { onRefresh() }
+
+    val nextMissingLabel = when {
+        !status.usageAccessGranted -> "Step 1: Grant Usage Access"
+        !status.accessibilityGranted -> "Step 2: Enable Scroll Control Accessibility"
+        !status.overlayGranted -> "Step 3: Allow Floating Side Counter"
+        !status.batteryOptimizationIgnored -> "Step 4: Disable Battery Restriction"
+        !status.notificationsGranted -> "Step 5: Allow Notifications"
+        !status.activityRecognitionGranted -> "Step 6: Allow Step Counter"
+        !status.notificationListenerGranted -> "Step 7: Allow Notification Counter"
+        !status.phoneStateGranted -> "Step 8: Allow Incoming Call Counter"
+        else -> "All 8 Permissions Enabled!"
+    }
+
+    val openNextMissing: () -> Unit = {
+        when {
+            !status.usageAccessGranted -> PermissionHelper.openUsageAccessSettings(context)
+            !status.accessibilityGranted -> runCatching {
+                context.startActivity(PermissionHelper.accessibilitySettingsIntent())
+            }
+            !status.overlayGranted -> runCatching {
+                context.startActivity(PermissionHelper.overlaySettingsIntent(context))
+            }
+            !status.batteryOptimizationIgnored -> PermissionHelper.openBatteryOptimizationDialog(context)
+            !status.notificationsGranted -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            !status.activityRecognitionGranted -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+            }
+            !status.notificationListenerGranted -> runCatching {
+                context.startActivity(PermissionHelper.notificationListenerSettingsIntent())
+            }
+            !status.phoneStateGranted -> phoneStateLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            else -> onComplete()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -82,38 +137,81 @@ fun OnboardingPermissionsScreen(
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                         }
                         Column {
-                            Text("Permission Setup", style = MaterialTheme.typography.headlineMedium)
+                            Text("Fast Permission Setup", style = MaterialTheme.typography.headlineMedium)
                             Text(
-                                text = "Transparent on-device permissions",
+                                text = "${status.grantedCount} of ${status.totalCount} ready • 100% local",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = EmeraldPrimary
                             )
                         }
                     }
-                    TextButtonRefresh(onRefresh = onRefresh)
+                    OutlinedButton(onClick = onRefresh) {
+                        Text("Refresh")
+                    }
+                }
+            }
+
+            // Quick 1-Tap Next Missing Permission Card
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = EmeraldPrimary.copy(alpha = 0.14f)
+                    ),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { status.grantedCount.toFloat() / status.totalCount.toFloat() },
+                            color = EmeraldPrimary,
+                            trackColor = EmeraldPrimary.copy(alpha = 0.2f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Button(
+                            onClick = openNextMissing,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("quick_setup_next_button")
+                        ) {
+                            Icon(Icons.Rounded.Bolt, contentDescription = null, tint = Color(0xFF021A12))
+                            Spacer(Modifier.width(6.dp))
+                            Text(nextMissingLabel, color = Color(0xFF021A12))
+                        }
+                    }
                 }
             }
 
             item {
                 PermissionCard(
                     title = "1. Usage Access (Required)",
-                    reason = "Reads daily app screen time accurately for your Dashboard, App Locker timers, and 30-day Reports.",
+                    reason = "Opens directly to Scroll Control Usage Access so screen time, data usage, and App Locker limits work accurately.",
                     icon = Icons.Rounded.QueryStats,
                     granted = status.usageAccessGranted,
-                    actionLabel = "Grant Usage Access",
-                    onClick = {
-                        runCatching { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
-                    }
+                    actionLabel = "Open Usage Access Now",
+                    onClick = { PermissionHelper.openUsageAccessSettings(context) }
                 )
             }
 
             item {
                 PermissionCard(
                     title = "2. Accessibility Service (Required)",
-                    reason = "Identifies active social feeds (Reels, Shorts, Stories, Posts) and shows the Lock Screen when a limit or Focus Mode triggers. Data never leaves your device.",
+                    reason = "In Accessibility → Installed/Downloaded Apps, select \"Scroll Control\" and turn it ON. Enables live Reels/Shorts counting and blocking.",
                     icon = Icons.Rounded.AccessibilityNew,
                     granted = status.accessibilityGranted,
-                    actionLabel = "Enable Accessibility",
+                    actionLabel = "Open Accessibility → Scroll Control",
+                    secondaryActionLabel = "Android 13+ Restricted? Allow in App Info",
+                    onSecondaryClick = {
+                        runCatching { context.startActivity(PermissionHelper.appDetailsSettingsIntent(context)) }
+                    },
                     onClick = {
                         runCatching { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
                     }
@@ -122,8 +220,32 @@ fun OnboardingPermissionsScreen(
 
             item {
                 PermissionCard(
-                    title = "3. Notifications (Recommended)",
-                    reason = "Shows your live Focus Mode timer and alerts you when limits or focus goals finish.",
+                    title = "3. Floating Side Counter (Display Over Apps)",
+                    reason = "Shows the live real-time counting pill on the edge of your screen while watching Reels, Shorts, Stories, or Posts.",
+                    icon = Icons.Rounded.Layers,
+                    granted = status.overlayGranted,
+                    actionLabel = "Allow Floating Counter",
+                    onClick = {
+                        runCatching { context.startActivity(PermissionHelper.overlaySettingsIntent(context)) }
+                    }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    title = "4. Battery Optimization Exemption (1-Tap)",
+                    reason = "Opens the direct system popup for Scroll Control so background timers, screen On/Off logs, and steps never stop.",
+                    icon = Icons.Rounded.BatterySaver,
+                    granted = status.batteryOptimizationIgnored,
+                    actionLabel = "Allow Unrestricted Battery",
+                    onClick = { PermissionHelper.openBatteryOptimizationDialog(context) }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    title = "5. Notifications",
+                    reason = "Keeps the foreground wellbeing guard active and notifies you when Focus sessions complete.",
                     icon = Icons.Rounded.NotificationsActive,
                     granted = status.notificationsGranted,
                     actionLabel = "Allow Notifications",
@@ -139,26 +261,41 @@ fun OnboardingPermissionsScreen(
 
             item {
                 PermissionCard(
-                    title = "4. Display Over Other Apps (Optional)",
-                    reason = "Improves instant lock screen presentation on devices with aggressive background restrictions.",
-                    icon = Icons.Rounded.Layers,
-                    granted = status.overlayGranted,
-                    actionLabel = "Allow Overlay",
+                    title = "6. Step Counter (Physical Activity)",
+                    reason = "Reads your device's low-power hardware step sensor to record daily steps, distance, and calories locally.",
+                    icon = Icons.Rounded.DirectionsWalk,
+                    granted = status.activityRecognitionGranted,
+                    actionLabel = "Allow Step Counter",
                     onClick = {
-                        runCatching { context.startActivity(PermissionHelper.overlaySettingsIntent(context)) }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                        }
                     }
                 )
             }
 
             item {
                 PermissionCard(
-                    title = "5. Battery Optimization (Recommended)",
-                    reason = "Prevents manufacturers (Xiaomi, Oppo, Vivo, Samsung) from stopping Focus timers in the background.",
-                    icon = Icons.Rounded.BatterySaver,
-                    granted = status.batteryOptimizationIgnored,
-                    actionLabel = "Disable Battery Limit",
+                    title = "7. Notification Counter",
+                    reason = "Counts how many notifications each app sends per day without reading or saving message text.",
+                    icon = Icons.Rounded.NotificationsPaused,
+                    granted = status.notificationListenerGranted,
+                    actionLabel = "Enable Notification Counter",
                     onClick = {
-                        runCatching { context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent()) }
+                        runCatching { context.startActivity(PermissionHelper.notificationListenerSettingsIntent()) }
+                    }
+                )
+            }
+
+            item {
+                PermissionCard(
+                    title = "8. Incoming Call Counter",
+                    reason = "Counts incoming phone calls per day for your Device & Health activity log.",
+                    icon = Icons.Rounded.Call,
+                    granted = status.phoneStateGranted,
+                    actionLabel = "Allow Call Counter",
+                    onClick = {
+                        phoneStateLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                     }
                 )
             }
@@ -184,19 +321,14 @@ fun OnboardingPermissionsScreen(
 }
 
 @Composable
-private fun TextButtonRefresh(onRefresh: () -> Unit) {
-    OutlinedButton(onClick = onRefresh) {
-        Text("Refresh")
-    }
-}
-
-@Composable
 private fun PermissionCard(
     title: String,
     reason: String,
     icon: ImageVector,
     granted: Boolean,
     actionLabel: String,
+    secondaryActionLabel: String? = null,
+    onSecondaryClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Card(
@@ -272,6 +404,15 @@ private fun PermissionCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(actionLabel)
+                }
+                if (secondaryActionLabel != null && onSecondaryClick != null) {
+                    OutlinedButton(
+                        onClick = onSecondaryClick,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(secondaryActionLabel, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }

@@ -279,4 +279,32 @@ class ScrollControlEngineTest {
         )
         assertTrue(block is BlockReason.FocusModeBlocked)
     }
+
+    @Test
+    fun `time utils formats bytes and invalid clock timestamps properly`() {
+        assertEquals("0 B", TimeUtils.formatBytes(-50L))
+        assertEquals("512 B", TimeUtils.formatBytes(512L))
+        assertEquals("2 KB", TimeUtils.formatBytes(2_048L))
+        assertEquals("5.0 MB", TimeUtils.formatBytes(5L * 1_048_576L))
+        assertEquals("1.50 GB", TimeUtils.formatBytes((1.5 * 1_073_741_824L).toLong()))
+        assertEquals("--:--", TimeUtils.formatClockTime(0L))
+        assertTrue(TimeUtils.formatClockTime(1_700_000_000_000L).contains(":"))
+    }
+
+    @Test
+    fun `permission status computes granted and total counts accurately`() {
+        val status = com.example.domain.model.PermissionStatus(
+            usageAccessGranted = true,
+            accessibilityGranted = true,
+            overlayGranted = false,
+            notificationsGranted = true,
+            batteryOptimizationIgnored = true,
+            notificationListenerGranted = false,
+            activityRecognitionGranted = true,
+            phoneStateGranted = false
+        )
+        assertEquals(8, status.totalCount)
+        assertEquals(5, status.grantedCount)
+        assertTrue(status.corePermissionsReady)
+    }
 }

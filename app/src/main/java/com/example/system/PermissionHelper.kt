@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import com.example.domain.model.PermissionStatus
 import com.example.service.ScrollControlAccessibilityService
+import com.example.service.ScrollControlNotificationListenerService
 
 object PermissionHelper {
 
@@ -25,7 +26,10 @@ object PermissionHelper {
             accessibilityGranted = isAccessibilityServiceEnabled(context),
             overlayGranted = Settings.canDrawOverlays(context),
             notificationsGranted = hasNotificationPermission(context),
-            batteryOptimizationIgnored = isIgnoringBatteryOptimizations(context)
+            batteryOptimizationIgnored = isIgnoringBatteryOptimizations(context),
+            notificationListenerGranted = hasNotificationListenerPermission(context),
+            activityRecognitionGranted = hasActivityRecognitionPermission(context),
+            phoneStateGranted = hasPhoneStatePermission(context)
         )
     }
 
@@ -76,6 +80,18 @@ object PermissionHelper {
         }
     }
 
+    fun hasNotificationListenerPermission(context: Context): Boolean {
+        val expected = ComponentName(context, ScrollControlNotificationListenerService::class.java)
+        val enabled = runCatching {
+            Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+        }.getOrNull() ?: return false
+        val flat = expected.flattenToString()
+        val shortFlat = expected.flattenToShortString()
+        return enabled.split(":").any {
+            it.equals(flat, ignoreCase = true) || it.equals(shortFlat, ignoreCase = true)
+        }
+    }
+
     fun hasNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -87,16 +103,52 @@ object PermissionHelper {
         }
     }
 
+    fun hasActivityRecognitionPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACTIVITY_RECOGNITION
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun hasPhoneStatePermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    fun usageAccessSettingsIntent(): Intent =
-        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun openUsageAccessSettings(context: Context) {
+        val direct = Intent(
+            Settings.ACTION_USAGE_ACCESS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(direct) }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
 
     fun accessibilitySettingsIntent(): Intent =
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun appDetailsSettingsIntent(context: Context): Intent =
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun overlaySettingsIntent(context: Context): Intent =
         Intent(
@@ -104,8 +156,23 @@ object PermissionHelper {
             Uri.parse("package:${context.packageName}")
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    fun openBatteryOptimizationDialog(context: Context) {
+        val direct = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(direct) }.onFailure {
+            runCatching {
+                context.startActivity(batteryOptimizationSettingsIntent())
+            }
+        }
+    }
+
     fun batteryOptimizationSettingsIntent(): Intent =
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun notificationListenerSettingsIntent(): Intent =
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun appNotificationSettingsIntent(context: Context): Intent =
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

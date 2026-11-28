@@ -346,6 +346,19 @@ fun ReportsScreen(
                                             color = barColor
                                         )
                                     }
+                                    val detailParts = buildList {
+                                        if (app.launchCount > 0) add("${app.launchCount} opens")
+                                        if (app.totalDataBytes > 0L) add(TimeUtils.formatBytes(app.totalDataBytes))
+                                        if (app.batteryDrainPercent > 0f) add("-${app.batteryDrainPercent.toInt()}% bat")
+                                        if (app.notificationsCount > 0) add("${app.notificationsCount} alerts")
+                                    }
+                                    if (detailParts.isNotEmpty()) {
+                                        Text(
+                                            text = detailParts.joinToString(" • "),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     LinearProgressIndicator(
                                         progress = { frac },
                                         color = barColor,

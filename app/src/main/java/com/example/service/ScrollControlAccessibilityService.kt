@@ -1,7 +1,8 @@
 package com.example.service
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
+import android.content.Context
+import android.os.BatteryManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.ScrollControlApp
@@ -25,15 +26,25 @@ class ScrollControlAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val classifier = ContentClassifier()
     private val deduplicator = ScrollItemDeduplicator()
+    private var floatingOverlay: FloatingCounterOverlay? = null
 
     @Volatile
     private var lastInspectionAtMs = 0L
+
+    @Volatile
+    private var lastTouchRecordedAtMs = 0L
+
+    @Volatile
+    private var pendingTouchDelta = 0
 
     @Volatile
     private var currentForegroundPkg: String = ""
 
     @Volatile
     private var currentSessionStartMs: Long = 0L
+
+    @Volatile
+    private var sessionStartBatteryPct: Int = -1
 
     @Volatile
     private var currentCategory: ContentCategory? = null
@@ -55,26 +66,53 @@ class ScrollControlAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         currentSessionStartMs = System.currentTimeMillis()
+        sessionStartBatteryPct = readBatteryPercent()
+        floatingOverlay = FloatingCounterOverlay(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName || pkg in ignoredPackages) return
-
         val now = System.currentTimeMillis()
+
+        // Count real taps & scroll gestures across device
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ||
+            event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED
+        ) {
+            if (now - lastTouchRecordedAtMs >= 160L) {
+                lastTouchRecordedAtMs = now
+                pendingTouchDelta++
+                if (pendingTouchDelta >= 5) {
+                    val flush = pendingTouchDelta
+                    pendingTouchDelta = 0
+                    val app = applicationContext as? ScrollControlApp
+                    if (app != null) {
+                        serviceScope.launch { app.repository.recordTouchInteractions(flush) }
+                    }
+                }
+            }
+        }
+
+        if (pkg == packageName || pkg in ignoredPackages) {
+            if (pkg == packageName || pkg.contains("launcher", ignoreCase = true)) {
+                floatingOverlay?.hide()
+            }
+            return
+        }
+
         val isWindowSwitch = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val isScroll = event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED
 
         if (pkg != currentForegroundPkg) {
-            flushElapsedTime(now)
+            flushElapsedSession(now, incrementNewLaunch = true, nextPkg = pkg)
             currentForegroundPkg = pkg
             currentSessionStartMs = now
+            sessionStartBatteryPct = readBatteryPercent()
             currentCategory = null
         }
 
-        // Throttle heavy node inspections for battery efficiency while catching window switches immediately
-        if (!isWindowSwitch && !isScroll && (now - lastInspectionAtMs) < 450L) {
+        if (!isWindowSwitch && !isScroll && (now - lastInspectionAtMs) < 420L) {
             return
         }
         lastInspectionAtMs = now
@@ -98,9 +136,11 @@ class ScrollControlAccessibilityService : AccessibilityService() {
         val repo = app.repository
         val db = app.database
         val dateKey = TimeUtils.todayKey()
+        val prefs = repo.preferences.getSnapshot()
 
         val detectedCat = classification.category
         var categoryCountAfterUpdate = 0
+        var categorySeconds = 0L
 
         if (detectedCat != null) {
             val isNewCategorySession = isWindowSwitch || (detectedCat != currentCategory)
@@ -123,10 +163,12 @@ class ScrollControlAccessibilityService : AccessibilityService() {
 
             val updatedRow = db.categoryUsageDao().getOne(dateKey, detectedCat.name)
             categoryCountAfterUpdate = (updatedRow?.detectedCount ?: 0) + (updatedRow?.estimatedCount ?: 0)
+            categorySeconds = updatedRow?.usageSeconds ?: 0L
+        } else if (isWindowSwitch) {
+            currentCategory = null
+            floatingOverlay?.hide()
         }
 
-        // Evaluate all blocking policies
-        val prefs = repo.preferences.getSnapshot()
         val appRule = db.appLockRuleDao().getOne(pkg)
         val catLimit = detectedCat?.let { db.categoryLimitDao().getOne(it.name) }
         val appUsageMs = db.appDailyUsageDao().getOne(dateKey, pkg)?.usageMillis ?: 0L
@@ -147,7 +189,16 @@ class ScrollControlAccessibilityService : AccessibilityService() {
         )
 
         if (blockReason != null) {
+            floatingOverlay?.hide()
             triggerLockScreen(pkg, blockReason, now)
+        } else if (detectedCat != null && prefs.floatingCounterEnabled) {
+            floatingOverlay?.showOrUpdate(
+                category = detectedCat,
+                count = categoryCountAfterUpdate,
+                limit = catLimit?.dailyLimit ?: detectedCat.defaultDailyLimit,
+                isLimitEnabled = catLimit?.isEnabled ?: false,
+                elapsedSeconds = categorySeconds + ((now - currentSessionStartMs) / 1000L).coerceAtLeast(0L)
+            )
         }
     }
 
@@ -164,29 +215,66 @@ class ScrollControlAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun flushElapsedTime(now: Long) {
+    private fun flushElapsedSession(
+        now: Long,
+        incrementNewLaunch: Boolean,
+        nextPkg: String? = null
+    ) {
         val pkg = currentForegroundPkg
         val start = currentSessionStartMs
         val cat = currentCategory
-        if (pkg.isBlank() || start <= 0L || now <= start) return
-
-        val elapsedMs = (now - start).coerceAtMost(30 * 60_000L)
-        if (elapsedMs < 1000L) return
+        val startBat = sessionStartBatteryPct
+        val endBat = readBatteryPercent()
+        val drainPct = if (startBat >= 0 && endBat >= 0 && startBat > endBat) {
+            (startBat - endBat).toFloat()
+        } else 0f
 
         val app = applicationContext as? ScrollControlApp ?: return
-        serviceScope.launch {
-            val label = app.repository.installedAppsProvider.getAppName(pkg)
-            app.repository.recordAppForegroundTime(pkg, label, elapsedMs)
-            if (cat != null) {
-                app.repository.recordCategoryActivity(
-                    category = cat,
-                    addDetected = 0,
-                    addEstimated = 0,
-                    addSeconds = elapsedMs / 1000L,
-                    addSessions = 0
+
+        if (pkg.isNotBlank() && start > 0L && now > start) {
+            val elapsedMs = (now - start).coerceAtMost(30 * 60_000L)
+            if (elapsedMs >= 1000L || drainPct > 0f) {
+                serviceScope.launch {
+                    val label = app.repository.installedAppsProvider.getAppName(pkg)
+                    app.repository.recordAppForegroundSession(
+                        packageName = pkg,
+                        appName = label,
+                        addMillis = elapsedMs,
+                        batteryDrainDeltaPercent = drainPct,
+                        incrementLaunch = false
+                    )
+                    if (cat != null && elapsedMs >= 1000L) {
+                        app.repository.recordCategoryActivity(
+                            category = cat,
+                            addDetected = 0,
+                            addEstimated = 0,
+                            addSeconds = elapsedMs / 1000L,
+                            addSessions = 0
+                        )
+                    }
+                }
+            }
+        }
+
+        if (incrementNewLaunch && !nextPkg.isNullOrBlank()) {
+            serviceScope.launch {
+                val label = app.repository.installedAppsProvider.getAppName(nextPkg)
+                app.repository.recordAppForegroundSession(
+                    packageName = nextPkg,
+                    appName = label,
+                    addMillis = 0L,
+                    batteryDrainDeltaPercent = 0f,
+                    incrementLaunch = true
                 )
             }
         }
+    }
+
+    private fun readBatteryPercent(): Int {
+        return runCatching {
+            val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }.getOrDefault(-1)
     }
 
     private fun collectSignals(
@@ -236,11 +324,20 @@ class ScrollControlAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        flushElapsedTime(System.currentTimeMillis())
+        floatingOverlay?.hide()
+        flushElapsedSession(System.currentTimeMillis(), incrementNewLaunch = false)
     }
 
     override fun onDestroy() {
-        flushElapsedTime(System.currentTimeMillis())
+        floatingOverlay?.hide()
+        if (pendingTouchDelta > 0) {
+            val flush = pendingTouchDelta
+            pendingTouchDelta = 0
+            (applicationContext as? ScrollControlApp)?.let { app ->
+                serviceScope.launch { app.repository.recordTouchInteractions(flush) }
+            }
+        }
+        flushElapsedSession(System.currentTimeMillis(), incrementNewLaunch = false)
         serviceScope.cancel()
         super.onDestroy()
     }

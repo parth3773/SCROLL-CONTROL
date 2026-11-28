@@ -23,9 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SlowMotionVideo
@@ -87,7 +93,8 @@ fun HomeDashboardScreen(
     onOpenPermissions: () -> Unit,
     onOpenFocusMode: () -> Unit,
     onOpenTracker: () -> Unit,
-    onOpenAppLocker: () -> Unit
+    onOpenAppLocker: () -> Unit,
+    onOpenDeviceHealth: () -> Unit
 ) {
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -192,6 +199,105 @@ fun HomeDashboardScreen(
                                 label = "Apps locked now",
                                 value = "${summary.lockedAppsCount}",
                                 valueColor = CyanAccent
+                            )
+                            HeroMetricRow(
+                                label = "Wellbeing score",
+                                value = "${summary.wellbeingScore}/100",
+                                valueColor = EmeraldPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Device & Health Pulse Card (Steps, Unlocks, Data, Notifications, Charging, Calls)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDeviceHealth() }
+                        .testTag("home_device_health_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Device & Health Pulse",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Full Timeline",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = EmeraldPrimary
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Open Device & Health Insights",
+                                    tint = EmeraldPrimary
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MiniPulseStat(
+                                icon = Icons.Rounded.DirectionsWalk,
+                                label = "Steps",
+                                value = "${summary.stepsToday}",
+                                accent = EmeraldPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiniPulseStat(
+                                icon = Icons.Rounded.LockOpen,
+                                label = "Unlocks",
+                                value = "${summary.unlockCountToday}x",
+                                accent = CyanAccent,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiniPulseStat(
+                                icon = Icons.Rounded.DataUsage,
+                                label = "Data",
+                                value = TimeUtils.formatBytes(summary.totalDataBytesToday),
+                                accent = CatYouTubeVideos,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MiniPulseStat(
+                                icon = Icons.Rounded.BatteryChargingFull,
+                                label = "Charges",
+                                value = "${summary.chargingCountToday}x",
+                                accent = EmeraldPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiniPulseStat(
+                                icon = Icons.Rounded.Notifications,
+                                label = "Alerts",
+                                value = "${summary.notificationsToday}",
+                                accent = Color(0xFFF59E0B),
+                                modifier = Modifier.weight(1f)
+                            )
+                            MiniPulseStat(
+                                icon = Icons.Rounded.DynamicFeed,
+                                label = "Touches",
+                                value = "${summary.touchCountToday}",
+                                accent = CatInstagramPosts,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -560,6 +666,48 @@ private fun FocusBannerCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniPulseStat(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(14.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                fontFamily = JetBrainsMonoFontFamily,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

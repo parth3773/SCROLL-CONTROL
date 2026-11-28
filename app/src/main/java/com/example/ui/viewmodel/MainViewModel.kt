@@ -4,10 +4,14 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ScrollControlApp
+import com.example.data.local.AppDailyUsageEntity
 import com.example.data.local.AppLockRuleEntity
+import com.example.data.local.DailyDeviceStatsEntity
 import com.example.data.local.FocusModeConfigEntity
 import com.example.data.local.FocusSessionRecordEntity
+import com.example.data.local.PhoneTimelineEventEntity
 import com.example.data.local.UserPreferences
+import com.example.domain.model.BatteryLiveState
 import com.example.domain.model.CategoryTrackerRow
 import com.example.domain.model.ContentCategory
 import com.example.domain.model.DashboardSummary
@@ -19,6 +23,7 @@ import com.example.domain.model.ReportSnapshot
 import com.example.domain.model.ThemeMode
 import com.example.service.MonitoringForegroundService
 import com.example.system.PermissionHelper
+import com.example.system.TimeUtils
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +63,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val categoryRows: StateFlow<List<CategoryTrackerRow>> = repository.observeTodayCategoryRows()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val todayDeviceStats: StateFlow<DailyDeviceStatsEntity> = repository.observeTodayDeviceStats()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            DailyDeviceStatsEntity(dateKey = TimeUtils.todayKey())
+        )
+
+    val todayTimeline: StateFlow<List<PhoneTimelineEventEntity>> = repository.observeTodayTimeline()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayAppTelemetry: StateFlow<List<AppDailyUsageEntity>> = repository.observeTodayAppTelemetry()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val batteryLiveState: StateFlow<BatteryLiveState> = MonitoringForegroundService.batteryLiveState
+
     val appLockRules: StateFlow<List<AppLockRuleEntity>> = repository.appLockRulesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -90,10 +110,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshPermissions() {
         _permissionStatus.value = PermissionHelper.getPermissionStatus(app)
-        if (_permissionStatus.value.usageAccessGranted) {
-            viewModelScope.launch {
+        viewModelScope.launch {
+            if (_permissionStatus.value.usageAccessGranted) {
                 repository.syncSystemUsageStats(daysBack = 7)
                 refreshInstalledApps()
+            }
+            val prefs = repository.preferences.getSnapshot()
+            if (prefs.monitoringServiceEnabled && _permissionStatus.value.notificationsGranted) {
+                runCatching { MonitoringForegroundService.start(app) }
             }
         }
     }
@@ -194,6 +218,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setDailyStepGoal(steps: Int) {
+        viewModelScope.launch {
+            repository.preferences.setDailyStepGoal(steps)
+        }
+    }
+
+    fun setFloatingCounterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setFloatingCounterEnabled(enabled)
+        }
+    }
+
     fun setMonitoringEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.preferences.setMonitoringServiceEnabled(enabled)
@@ -239,9 +275,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             onResult(valid)
         }
-    }
-
-    fun lockProtectedSettings() {
-        _isSettingsUnlocked.value = false
     }
 }

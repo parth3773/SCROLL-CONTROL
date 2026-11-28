@@ -48,6 +48,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.screens.AppLockerScreen
+import com.example.ui.screens.DeviceHealthScreen
 import com.example.ui.screens.FocusModeScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.OnboardingPermissionsScreen
@@ -65,6 +66,7 @@ object AppRoutes {
     const val SETTINGS = "settings"
     const val FOCUS_MODE = "focus_mode"
     const val PERMISSIONS = "permissions"
+    const val DEVICE_HEALTH = "device_health"
 }
 
 private enum class TopLevelDestination(
@@ -124,6 +126,10 @@ fun ScrollControlRoot(viewModel: MainViewModel) {
     val selectedReportPeriod by viewModel.selectedReportPeriod.collectAsStateWithLifecycle()
     val reportSnapshot by viewModel.reportSnapshot.collectAsStateWithLifecycle()
     val isSettingsUnlocked by viewModel.isSettingsUnlocked.collectAsStateWithLifecycle()
+    val todayDeviceStats by viewModel.todayDeviceStats.collectAsStateWithLifecycle()
+    val todayTimeline by viewModel.todayTimeline.collectAsStateWithLifecycle()
+    val todayAppTelemetry by viewModel.todayAppTelemetry.collectAsStateWithLifecycle()
+    val batteryLiveState by viewModel.batteryLiveState.collectAsStateWithLifecycle()
 
     val showTopLevelChrome = currentRoute in TopLevelDestination.entries.map { it.route }
 
@@ -210,7 +216,8 @@ fun ScrollControlRoot(viewModel: MainViewModel) {
                                 onOpenPermissions = { navController.navigate(AppRoutes.PERMISSIONS) },
                                 onOpenFocusMode = { navController.navigate(AppRoutes.FOCUS_MODE) },
                                 onOpenTracker = { navigateToTopLevel(AppRoutes.TRACKER) },
-                                onOpenAppLocker = { navigateToTopLevel(AppRoutes.APP_LOCKER) }
+                                onOpenAppLocker = { navigateToTopLevel(AppRoutes.APP_LOCKER) },
+                                onOpenDeviceHealth = { navController.navigate(AppRoutes.DEVICE_HEALTH) }
                             )
                         }
                         composable(AppRoutes.TRACKER) {
@@ -248,11 +255,24 @@ fun ScrollControlRoot(viewModel: MainViewModel) {
                                 onSetThemeMode = viewModel::setThemeMode,
                                 onSetDailyScreenGoal = viewModel::setDailyScreenGoal,
                                 onSetDailyFocusGoal = viewModel::setDailyFocusGoal,
+                                onSetDailyStepGoal = viewModel::setDailyStepGoal,
+                                onSetFloatingCounterEnabled = viewModel::setFloatingCounterEnabled,
                                 onSetMonitoringEnabled = viewModel::setMonitoringEnabled,
                                 onSetProtectionPin = viewModel::setProtectionPin,
                                 onClearProtectionPin = viewModel::clearProtectionPin,
                                 onUnlockWithPin = viewModel::unlockWithPin,
-                                onOpenPermissions = { navController.navigate(AppRoutes.PERMISSIONS) }
+                                onOpenPermissions = { navController.navigate(AppRoutes.PERMISSIONS) },
+                                onOpenDeviceHealth = { navController.navigate(AppRoutes.DEVICE_HEALTH) }
+                            )
+                        }
+                        composable(AppRoutes.DEVICE_HEALTH) {
+                            DeviceHealthScreen(
+                                deviceStats = todayDeviceStats,
+                                dailyStepGoal = prefs.dailyStepGoal,
+                                batteryLive = batteryLiveState,
+                                appTelemetry = todayAppTelemetry,
+                                timelineEvents = todayTimeline,
+                                onBack = { navController.popBackStack() }
                             )
                         }
                         composable(AppRoutes.FOCUS_MODE) {
